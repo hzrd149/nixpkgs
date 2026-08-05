@@ -2,6 +2,13 @@
 
 A collection of Nix packages and NixOS modules for software I use.
 
+## Packages
+
+| Package | Description |
+|---------|-------------|
+| [cors-anywhere](https://github.com/Rob--W/cors-anywhere) | NodeJS reverse proxy that adds CORS headers |
+| [imageproxy](https://github.com/willnorris/imageproxy) | Caching, resizing image proxy written in Go |
+
 ## Usage
 
 Build a package:
@@ -19,7 +26,8 @@ nix run .#cors-anywhere
 Or directly from GitHub:
 
 ```sh
-nix run github:YOUR-GITHUB-USER/nixpkgs#cors-anywhere
+nix run github:hzrd149/nixpkgs#cors-anywhere
+nix run github:hzrd149/nixpkgs#imageproxy
 ```
 
 ## NixOS Module
@@ -29,7 +37,7 @@ Add this flake as a NixOS module input and enable the service:
 ```nix
 {
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
-  inputs.my-nixpkgs.url = "github:YOUR-GITHUB-USER/nixpkgs";
+  inputs.my-nixpkgs.url = "github:hzrd149/nixpkgs";
 
   outputs = { self, nixpkgs, my-nixpkgs, ... }: {
     nixosConfigurations.myhost = nixpkgs.lib.nixosSystem {
@@ -90,7 +98,7 @@ Pass `--print-build-logs` for debugging failures.
 ## Binary cache
 
 <!-- Replace with your Cachix cache name -->
-[![Cachix Cache](https://img.shields.io/badge/cachix-YOUR_CACHIX_NAME-blue.svg)](https://YOUR_CACHIX_NAME.cachix.org)
+[![Cachix Cache](https://img.shields.io/badge/cachix-hzrd149-blue.svg)](https://hzrd149.cachix.org)
 
 ## Structure
 

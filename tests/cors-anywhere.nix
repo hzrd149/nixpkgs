@@ -11,6 +11,8 @@ in
     {
       imports = [ ../modules/cors-anywhere/default.nix ];
 
+      networking.useDHCP = false;
+
       services.cors-anywhere = {
         enable = true;
         listenAddress = "127.0.0.1";

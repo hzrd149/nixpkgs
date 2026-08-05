@@ -3,14 +3,12 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
-    nix-std.url = "github:chessai/nix-std";
   };
 
   outputs =
     {
       self,
       nixpkgs,
-      nix-std,
       ...
     }:
     let
@@ -21,14 +19,12 @@
         "aarch64-darwin"
       ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f system);
-      nixos-lib = import (nixpkgs + "/nixos/lib") { };
-      toTOML = nix-std.lib.serde.toTOML;
       mkTest =
-        imports: system:
-        nixos-lib.runTest {
-          inherit imports;
-          hostPkgs = import nixpkgs { inherit system; };
-        };
+        testModule: system:
+        let
+          pkgs = import nixpkgs { inherit system; };
+        in
+        pkgs.testers.runNixOSTest (import testModule);
     in
     {
       packages = forAllSystems (
@@ -53,6 +49,7 @@
       nixosModules = {
         default = import ./modules;
         cors-anywhere = import ./modules/cors-anywhere;
+        imageproxy = import ./modules/imageproxy;
       };
 
       checks = forAllSystems (
@@ -65,7 +62,8 @@
           linuxChecks =
             if isLinux then
               {
-                cors-anywhere = mkTest [ ./tests/cors-anywhere.nix ] system;
+                cors-anywhere = mkTest ./tests/cors-anywhere.nix system;
+                imageproxy = mkTest ./tests/imageproxy.nix system;
               }
             else
               { };
@@ -82,6 +80,10 @@
           cors-anywhere = pkgs.callPackage ./print-options.nix {
             inherit packages;
             moduleName = "cors-anywhere";
+          };
+          imageproxy = pkgs.callPackage ./print-options.nix {
+            inherit packages;
+            moduleName = "imageproxy";
           };
         };
     };
