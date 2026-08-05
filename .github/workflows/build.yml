@@ -1,0 +1,71 @@
+name: "Build and populate cache"
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, reopened, synchronize, assigned, unassigned]
+  push:
+    branches:
+      - main
+      - master
+  schedule:
+    - cron: '55 6 * * *'
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        nixPath:
+          - nixpkgs=channel:nixos-unstable
+          - nixpkgs=channel:nixos-26.05
+        runsOn:
+          - ubuntu-latest
+          - ubuntu-24.04-arm
+          - macos-13
+          - macos-14
+        exclude:
+          - nixPath: nixpkgs=channel:nixos-unstable
+            runsOn: macos-13
+    runs-on: "${{ matrix.runsOn }}"
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v5
+    - run: df -h
+    - name: free up disk space
+      if: ${{ !startsWith(matrix.runsOn, 'macos-') }}
+      run: |
+        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+        sudo docker image prune --all --force
+        sudo docker builder prune -a
+    - run: df -h
+    - name: Cap launchd maxfiles on macOS
+      if: startsWith(matrix.runsOn, 'macos-')
+      run: sudo launchctl limit maxfiles 1024 524288
+    - name: Install nix
+      uses: cachix/install-nix-action@v31
+      with:
+        nix_path: "${{ matrix.nixPath }}"
+        extra_nix_config: |
+          experimental-features = nix-command flakes
+          access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
+    - name: Show nixpkgs version
+      run: nix-instantiate --eval -E '(import <nixpkgs> {}).lib.version'
+    - name: Setup cachix
+      uses: cachix/cachix-action@v17
+      with:
+        name: YOUR_CACHIX_NAME
+        signingKey: '${{ secrets.CACHIX_SIGNING_KEY }}'
+        authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
+    - name: Check evaluation
+      run: |
+        nix-env -f . -qa \* --meta --xml \
+          --allowed-uris https://static.rust-lang.org \
+          --option restrict-eval true \
+          --option allow-import-from-derivation true \
+          --drv-path --show-trace \
+          -I nixpkgs=$(nix-instantiate --find-file nixpkgs) \
+          -I $PWD
+    - name: Run NixOS module integration tests
+      if: matrix.runsOn == 'ubuntu-latest'
+      run: nix flake check --print-build-logs --max-jobs 1
+    - name: Build nix packages
+      run: nix-build --max-jobs 1

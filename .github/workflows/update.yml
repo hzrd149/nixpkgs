@@ -1,0 +1,98 @@
+name: "Check for package updates"
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "26 3 * * *"
+
+jobs:
+  generate-package-matrix:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Install nix
+        uses: cachix/install-nix-action@v31
+        with:
+          nix_path: "nixpkgs=channel:nixos-26.05"
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - name: Show nixpkgs version
+        run: nix-instantiate --eval -E '(import <nixpkgs> {}).lib.version'
+      - name: Set package names as JSON output for matrix
+        id: set-matrix
+        run: |
+          set -o xtrace
+          pkgs=($(nix flake show --json | jq -r '.packages."x86_64-linux" | keys[] ' | tr '\n' '@'))
+          pkgs_list=$(echo $pkgs | jq -R -s -c 'split("@")[:-1]')
+          echo "matrix={\"package\": $pkgs_list}" >> $GITHUB_OUTPUT
+
+  update-flake-packages:
+    needs: generate-package-matrix
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.generate-package-matrix.outputs.matrix) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - run: df -h
+      - name: free up disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force
+          sudo docker builder prune -a
+      - run: df -h
+
+      - name: Install nix
+        uses: cachix/install-nix-action@v31
+        with:
+          nix_path: "nixpkgs=channel:nixos-26.05"
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Show nixpkgs version
+        run: nix-instantiate --eval -E '(import <nixpkgs> {}).lib.version'
+
+      - name: configure git bot
+        run: |
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --global user.name "github-actions[bot]"
+
+      - name: Run nix-update on each package, push to a branch, and open a PR
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o xtrace
+          git checkout master
+          echo "trying to update package: '${{ matrix.package }}'"
+          BRANCH="auto-update-${{ matrix.package }}"
+          git branch -D $BRANCH || true
+          git checkout -b $BRANCH
+          CURRENT_HEAD=$(git log -1 --format=%H)
+          nix-shell -p nix-update --run "nix-update --flake --commit --version=branch ${{ matrix.package }} || true"
+          NEW_HEAD=$(git log -1 --format=%H)
+
+          if [ "$CURRENT_HEAD" = "$NEW_HEAD" ]; then
+            echo "Package ${{ matrix.package }} wasn't updated - doing nothing."
+            git restore pkgs/
+            exit 0
+          else
+            git log -1
+          fi
+
+          git push --set-upstream origin $BRANCH --force
+
+          PR=$(gh pr list --head $BRANCH --json number -q '.[0].number')
+          if [ -z $PR ]; then
+            PR_TITLE="${{ matrix.package }}: $(date -Idate) automated package update"
+            gh pr create --head $BRANCH --title="$PR_TITLE" --body="Auto updating package '${{ matrix.package }}'. See commit(s) for details."
+          else
+            echo "Pull request already exists, won't create a new one."
+          fi
