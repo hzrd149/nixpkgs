@@ -1,14 +1,15 @@
 name: "Build and populate cache"
 on:
+  # Automatic triggers disabled - run manually via workflow_dispatch if needed.
   workflow_dispatch:
-  pull_request:
-    types: [opened, reopened, synchronize, assigned, unassigned]
-  push:
-    branches:
-      - main
-      - master
-  schedule:
-    - cron: '55 6 * * *'
+  # pull_request:
+  #   types: [opened, reopened, synchronize, assigned, unassigned]
+  # push:
+  #   branches:
+  #     - main
+  #     - master
+  # schedule:
+  #   - cron: '55 6 * * *'
 jobs:
   tests:
     strategy:

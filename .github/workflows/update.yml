@@ -1,8 +1,9 @@
 name: "Check for package updates"
 on:
+  # Automatic triggers disabled - run manually via workflow_dispatch if needed.
   workflow_dispatch:
-  schedule:
-    - cron: "26 3 * * *"
+  # schedule:
+  #   - cron: "26 3 * * *"
 
 jobs:
   generate-package-matrix:
